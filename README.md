@@ -11,6 +11,12 @@ Get the key, open the door, reach the stairs. Cracked floors fall once you step 
 
 Every dungeon is proven escapable before you see it. In the one above, 94% of the 1,540 reachable positions are already lost.
 
+## Watch the walkthrough
+
+[![Play the walkthrough: the board marks the move that made escape impossible](docs/walkthrough.jpg)](https://github.com/ApexYash11/softlock-free-dungeon/blob/main/docs/walkthrough.mp4)
+
+68 seconds, narrated and subtitled: getting trapped, rewinding, escaping and sharing the result.
+
 ## How to play
 
 - **Move:** arrow keys or WASD, swipe, tap a neighbouring tile, or use the on-screen arrows.
