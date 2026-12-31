@@ -1,0 +1,89 @@
+namespace dungeon
+
+/// Start, key, door and exit in one corridor along the top row.
+priv fn corridor() -> [u8; 49] {
+    let board: [u8; 49] = [1; 49]
+    board[0] = START
+    board[1] = KEY
+    board[2] = DOOR
+    board[3] = EXIT
+    board
+}
+
+/// The key is one step past a crack, on a dead end: taking it always traps the player.
+priv fn trap() -> [u8; 49] {
+    let board: [u8; 49] = [1; 49]
+    board[0] = KEY
+    board[1] = CRACKED
+    board[2] = START
+    board[3] = DOOR
+    board[4] = EXIT
+    board
+}
+
+test "the door stays shut without the key" {
+    let board: [u8; 49] = trap()
+    assert step(board, 2, 1) == 2
+}
+
+test "key, door and exit in order" {
+    let board: [u8; 49] = corridor()
+    assert step(board, 0, 1) == CELLS + 1
+    assert step(board, CELLS + 1, 1) == 2 * CELLS + 2
+    assert won(board, step(board, 2 * CELLS + 2, 1))
+}
+
+test "walls and edges block" {
+    let board: [u8; 49] = corridor()
+    assert step(board, 0, 0) == 0
+    assert step(board, 0, 2) == 0
+    assert step(board, 0, 3) == 0
+}
+
+test "a crack holds while you stand on it and collapses when you leave" {
+    let board: [u8; 49] = trap()
+    let on: u32 = step(board, 2, 3)
+    assert on == 1
+    let past: u32 = step(board, on, 3)
+    assert past == LAYER + CELLS
+    assert step(board, past, 1) == past
+}
+
+test "survey sees a doomed player before they are stuck" {
+    let board: [u8; 49] = trap()
+    let report: [u32; 3] = [0; 3]
+    survey(board, 2, mut report)
+    assert report[2] == 0
+    assert report[0] == report[1]
+    let open: [u8; 49] = corridor()
+    survey(open, 0, mut report)
+    assert report[2] == 1
+    assert report[1] == 0
+}
+
+test "verify refuses illegal and unfinished routes" {
+    let board: [u8; 49] = corridor()
+    let good: [u8; 3] = [1, 1, 1]
+    let short: [u8; 2] = [1, 1]
+    let bump: [u8; 4] = [0, 1, 1, 1]
+    assert verify(board, 0, good)
+    assert !verify(board, 0, short)
+    assert !verify(board, 0, bump)
+}
+
+test "judge refuses unsolvable, malformed and harmless boards" {
+    assert !accept(trap(), 1)
+    assert !accept(corridor(), 1)
+    let gap: [u8; 49] = trap()
+    gap[1] = CRACKED + 1
+    assert !well_formed(gap)
+}
+
+test "same seed, same accepted board" {
+    let a: [u8; 49] = [0; 49]
+    let b: [u8; 49] = [0; 49]
+    assert generate(7, 1, mut a) > 0
+    assert generate(7, 1, mut b) > 0
+    assert std.slice.eq(a, b)
+    assert accept(a, MIN_ROUTE)
+}

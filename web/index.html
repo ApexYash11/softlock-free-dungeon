@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Softlock-Free Dungeon</title>
+  <meta name="description" content="A daily dungeon where cracked floors fall behind you. One wrong step can doom you, and Blood knows which.">
+  <!-- No og:url: it would send shared ?seed= links to the daily puzzle on sites that follow it. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Softlock-Free Dungeon">
+  <meta property="og:title" content="Softlock-Free Dungeon">
+  <meta property="og:description" content="Cracked floors fall behind you, and one wrong step can doom you. After every move, a solver written in Blood searches every future left, in WebAssembly.">
+  <meta property="og:image" content="https://softlock-free-dungeon.vercel.app/og-2.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A torch-lit stone dungeon with cracked floors, a key, a locked door and a glowing exit, next to the words: Can you get out?">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Softlock-Free Dungeon">
+  <meta name="twitter:description" content="Cracked floors fall behind you, and one wrong step can doom you. After every move, a solver written in Blood searches every future left, in WebAssembly.">
+  <meta name="twitter:image" content="https://softlock-free-dungeon.vercel.app/og-2.png">
+  <meta name="twitter:image:alt" content="A torch-lit stone dungeon with cracked floors, a key, a locked door and a glowing exit, next to the words: Can you get out?">
+  <meta name="theme-color" content="#1b0c10">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%231b0c10'/%3E%3Cpath d='M8 1c3 4.500 4.500 6.500 4.500 9a4.500 4.500 0 0 1-9 0C3.500 7.500 5 5.500 8 1z' fill='%23e0323a'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/grenze-gotisch.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Softlock-Free Dungeon</h1>
+        <p id="edition">Blood is drawing dungeons…</p>
+      </div>
+      <div class="corner">
+        <span id="streak" hidden></span>
+        <button type="button" id="mute" class="quiet">Sound on</button>
+      </div>
+    </header>
+
+    <section class="play" aria-label="Dungeon">
+      <canvas id="board" tabindex="-1" role="img" aria-label="Dungeon"></canvas>
+      <p id="status" role="status"></p>
+
+      <div id="controls" role="group" aria-label="Controls">
+        <button type="button" id="undo" disabled>Undo</button>
+        <button type="button" id="ask" disabled>Am I doomed?</button>
+        <button type="button" data-dir="0" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        <button type="button" data-dir="3" aria-label="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 5l-7 7 7 7"/></svg></button>
+        <button type="button" data-dir="2" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
+        <button type="button" data-dir="1" aria-label="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
+      </div>
+
+      <div id="ending" hidden>
+        <h2 id="ending-title" tabindex="-1"></h2>
+        <p id="ending-text"></p>
+        <div class="row">
+          <button type="button" id="rewind" class="primary">Rewind</button>
+          <button type="button" id="another" class="primary">Try a random dungeon</button>
+          <button type="button" id="again">Start over</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Details">
+      <dl>
+        <div><dt>Time</dt><dd id="time">0:00</dd></div>
+        <div><dt>Moves</dt><dd id="moves">0</dd></div>
+        <div><dt>Shortest</dt><dd id="best">–</dd></div>
+      </dl>
+
+      <div class="blood">
+        <p class="fate"><strong id="share">–</strong> of the positions reachable from the start are doomed</p>
+        <p id="searched">Waiting for a dungeon</p>
+        <div id="verified" data-state="pending">
+          <strong id="verified-title">Looking for a way out…</strong>
+          <span id="verified-detail"></span>
+        </div>
+        <p class="note">After every move, the solver searches all that is left. It is written in <a href="https://github.com/anomalyco/blood">Blood</a> and runs here as WebAssembly, along with the rules and the dungeon builder.</p>
+      </div>
+
+      <div class="actions">
+        <a id="post" class="button primary" target="_blank" rel="noopener" hidden>Share on X</a>
+        <button type="button" id="card" disabled>Save share card</button>
+        <button type="button" id="link" disabled>Copy link</button>
+        <p id="share-status" role="status"></p>
+        <button type="button" id="reveal" aria-pressed="false" disabled>Show route</button>
+        <button type="button" id="restart" disabled>Start over</button>
+      </div>
+
+      <form id="seed-form">
+        <label for="seed">Seed</label>
+        <div class="row">
+          <input id="seed" name="seed" inputmode="numeric" autocomplete="off" maxlength="10" aria-describedby="seed-help">
+          <button type="submit">Open</button>
+          <button type="button" id="random">Random</button>
+        </div>
+        <p id="seed-help">Any whole number up to 4294967295.</p>
+      </form>
+      <a id="daily" href="./" hidden>Play today’s dungeon</a>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

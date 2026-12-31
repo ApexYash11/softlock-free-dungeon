@@ -1,0 +1,12 @@
+{
+  "name": "softlock-free-dungeon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test test/*.test.mjs",
+    "build:core": "node scripts/build-core.mjs"
+  }
+}

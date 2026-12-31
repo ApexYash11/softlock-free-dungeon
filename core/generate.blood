@@ -1,0 +1,201 @@
+/// Judging boards, drawing them from a seed, and the WebAssembly exports.
+namespace dungeon
+
+// ── Judging ──────────────────────────────────────────────────────────────────────────────────
+
+/// How good a puzzle this is, or 0 if it must not be used. A usable board
+///   - is well formed and has a route of at least `min_route` moves that passes `verify`,
+///   - cannot be finished without opening the door,
+///   - cannot be finished by any route that would be shortest if the cracks did not matter,
+///   - has at least three points on its shortest route where a legal move dooms the player.
+///
+/// `report` receives the route length, those doom points, reachable states and doomed states.
+pub fn judge(board: [u8], min_route: u32, mut report: [u32]) -> u32 {
+    if !well_formed(board) { return 0 }
+    let start: u32 = find(board, START)
+    let route: [u8; 255] = [0; 255]
+    let solid: [u8; 49] = [0; 49]
+    let sealed: [u8; 49] = [0; 49]
+    swap(board, CRACKED, FLOOR, mut solid)
+    swap(solid, DOOR, WALL, mut sealed)
+    if solve(sealed, start, mut route) != NO_ROUTE { return 0 }
+    let careless: u32 = solve(solid, start, mut route)
+    if careless == NO_ROUTE { return 0 }
+    let length: u32 = solve(board, start, mut route)
+    if length == NO_ROUTE || length < min_route || length <= careless { return 0 }
+    if !verify(board, start, route[0..length.to_u64()]) { return 0 }
+
+    let found = explore(board, start, false)
+    let alive = fates(board, found)
+    let doomed: u32 = 0
+    for i: u64 in 0..alive.len() {
+        if alive[i] == 0 { doomed += 1 }
+    }
+    let forks: u32 = 0
+    let state: u32 = start
+    for i: u64 in 0..length.to_u64() {
+        let risky: bool = false
+        for dir: u32 in 0..4 {
+            let next: u32 = step(board, state, dir)
+            if alive[found.slot[next.to_u64()].to_u64() - 1] == 0 { risky = true }
+        }
+        if risky { forks += 1 }
+        state = step(board, state, route[i].to_u32())
+    }
+    if forks < 3 { return 0 }
+    report[0] = length
+    report[1] = forks
+    report[2] = alive.len().to_u32()
+    report[3] = doomed
+    // Doom points matter most, then how far the real route strays from the obvious one.
+    forks * 12 + (length - careless) * 5 + length + doomed * 30 / alive.len().to_u32()
+}
+
+pub fn accept(board: [u8], min_route: u32) -> bool {
+    let report: [u32; 4] = [0; 4]
+    judge(board, min_route, mut report) > 0
+}
+
+// ── Seeded generation ────────────────────────────────────────────────────────────────────────
+
+/// One splitmix32 step: advances `rng` and returns a value below `below`.
+@overflow(wrap)
+pub fn roll(mut rng: u32, below: u32) -> u32 {
+    rng += 0x9e37_79b9
+    let z: u32 = rng
+    z = (z ^ (z >> 16)) * 0x21f0_aaad
+    z = (z ^ (z >> 15)) * 0x735a_2d97
+    z = z ^ (z >> 15)
+    z % below
+}
+
+/// Carve a spanning maze over the 16 cells at even coordinates, then open more walls to make loops.
+pub fn carve(mut rng: u32, mut board: [u8]) {
+    for i: u64 in 0..49 { board[i] = WALL }
+    let stack: [u32; 16] = [0; 16]
+    let depth: u64 = 1
+    let first: u32 = roll(mut rng, 4) * 2 * SIZE + roll(mut rng, 4) * 2
+    stack[0] = first
+    board[first.to_u64()] = FLOOR
+    while depth > 0 {
+        let here: u32 = stack[depth - 1]
+        let turn: u32 = roll(mut rng, 4)
+        let moved: bool = false
+        for k: u32 in 0..4 {
+            let dir: u32 = (turn + k) % 4
+            let gap: u32 = neighbour(here, dir)
+            let next: u32 = neighbour(gap, dir)
+            if !moved && gap != here && next != gap && board[next.to_u64()] == WALL {
+                board[gap.to_u64()] = FLOOR
+                board[next.to_u64()] = FLOOR
+                stack[depth] = next
+                depth += 1
+                moved = true
+            }
+        }
+        if !moved { depth -= 1 }
+    }
+    let openings: u32 = 4 + roll(mut rng, 6)
+    for _k: u32 in 0..openings { board[roll(mut rng, CELLS).to_u64()] = FLOOR }
+}
+
+/// Pick a random cell holding `tile`, or `NO_ROUTE` when there is none.
+pub fn pick(mut rng: u32, board: [u8], tile: u8) -> u32 {
+    let total: u32 = count(board, tile)
+    if total == 0 { return NO_ROUTE }
+    let skip: u32 = roll(mut rng, total)
+    for i: u32 in 0..CELLS {
+        if board[i.to_u64()] == tile {
+            if skip == 0 { return i }
+            skip -= 1
+        }
+    }
+    NO_ROUTE
+}
+
+/// Try to place every piece on a carved board: a door that really divides it, the start and key on
+/// one side and the exit on the other, then the cracks. False when the door divides nothing.
+pub fn furnish(mut rng: u32, mut board: [u8]) -> bool {
+    let start: u32 = pick(mut rng, board, FLOOR)
+    board[start.to_u64()] = START
+    let door: u32 = pick(mut rng, board, FLOOR)
+    board[door.to_u64()] = DOOR
+
+    // Without a key the door is a wall, so this finds exactly the start's side.
+    let near = explore(board, start, false)
+    if near.states.len() < 9 { return false }
+    let far: [u8; 49] = [0; 49]
+    for i: u32 in 0..CELLS {
+        if board[i.to_u64()] == FLOOR && near.slot[i.to_u64()] == 0 { far[i.to_u64()] = 1 }
+    }
+    let exit: u32 = pick(mut rng, far, 1)
+    if exit == NO_ROUTE { return false }
+    board[exit.to_u64()] = EXIT
+    let key: u32 = near.states[near.states.len() - 1 - roll(mut rng, 4).to_u64()]
+    if board[key.to_u64()] != FLOOR { return false }
+    board[key.to_u64()] = KEY
+
+    let cracks: u32 = 7 + roll(mut rng, 4)
+    for n: u32 in 0..cracks {
+        let at: u32 = pick(mut rng, board, FLOOR)
+        if at == NO_ROUTE { return false }
+        board[at.to_u64()] = CRACKED + n.to_u8()
+    }
+    true
+}
+
+/// Draw at least `draws` boards from `seed`, judge each one, and keep the best. Returns how many were drawn, or 0 when
+/// no draw was usable, in which case `board` must not be used.
+pub fn generate(seed: u32, draws: u32, mut board: [u8]) -> u32 {
+    let rng: u32 = seed
+    let best: u32 = 0
+    let draft: [u8; 49] = [0; 49]
+    let report: [u32; 4] = [0; 4]
+    for drawn: u32 in 1..=MAX_DRAWS {
+        carve(mut rng, mut draft)
+        if furnish(mut rng, mut draft) {
+            let score: u32 = judge(draft, MIN_ROUTE, mut report)
+            if score > best {
+                best = score
+                for i: u64 in 0..49 { board[i] = draft[i] }
+            }
+        }
+        if drawn >= draws && best > 0 { return drawn }
+    }
+    0
+}
+
+// ── WebAssembly exports ──────────────────────────────────────────────────────────────────────
+
+@export("dungeon_generate")
+pub fn dungeon_generate(seed: u32, mut board: [u8]) -> u32 { generate(seed, DRAWS, mut board) }
+
+@export("dungeon_step")
+pub fn dungeon_step(board: [u8], state: u32, dir: u32) -> u32 { step(board, state, dir) }
+
+@export("dungeon_solve")
+pub fn dungeon_solve(board: [u8], state: u32, mut route: [u8]) -> u32 { solve(board, state, mut route) }
+
+@export("dungeon_survey")
+pub fn dungeon_survey(board: [u8], state: u32, mut report: [u32]) { survey(board, state, mut report) }
+
+@export("dungeon_verify")
+pub fn dungeon_verify(board: [u8], state: u32, route: [u8]) -> u32 { if verify(board, state, route) { 1 } else { 0 } }
+
+@export("dungeon_judge")
+pub fn dungeon_judge(board: [u8], min_route: u32, mut report: [u32]) -> u32 { judge(board, min_route, mut report) }
+
+/// Build root. A cdylib only keeps what its root calls, so this reaches every export once.
+@export("dungeon_root")
+pub fn root(seed: u32) -> u32 {
+    let board: [u8; 49] = [0; 49]
+    let route: [u8; 255] = [0; 255]
+    let report: [u32; 4] = [0; 4]
+    if dungeon_generate(seed, mut board) == 0 { return 0 }
+    let start: u32 = find(board, START)
+    let length: u32 = dungeon_solve(board, start, mut route)
+    if dungeon_step(board, start, route[0].to_u32()) == start { return 0 }
+    dungeon_survey(board, start, mut report)
+    if report[2] == 0 || dungeon_judge(board, MIN_ROUTE, mut report) == 0 { return 0 }
+    dungeon_verify(board, start, route[0..length.to_u64()])
+}

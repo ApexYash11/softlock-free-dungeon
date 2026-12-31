@@ -1,0 +1,4 @@
+Package {
+    name: "dungeon"
+    ffi: Ffi { symbols: ["dungeon_*"] }
+}
