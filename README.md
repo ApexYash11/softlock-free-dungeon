@@ -1,21 +1,17 @@
-# Softlock-Free Dungeon
+<h1 align="center">Softlock-Free Dungeon</h1>
 
-A daily 7×7 dungeon that runs entirely in the browser. Get the key, open the door, reach the exit. Cracked floors fall once you step off them, so one wrong move can make escape impossible. The game won't say so unless you ask.
+<p align="center"><b>It knows you're dead before you do.</b><br>
+A new dungeon every day, free in your browser. The solver is written in <a href="https://github.com/anomalyco/blood">Blood</a>.</p>
 
-Play it at [softlock-free-dungeon.vercel.app](https://softlock-free-dungeon.vercel.app).
+<p align="center"><a href="https://softlock-free-dungeon.vercel.app"><b>Play today's dungeon</b></a> &nbsp;|&nbsp; <a href="https://softlock-free-dungeon.vercel.app/?seed=12">Try the one below</a></p>
 
-## Run it
+<p align="center"><a href="https://softlock-free-dungeon.vercel.app/?seed=12"><img src="docs/gameplay.gif" width="440" alt="A hooded figure crosses a stone dungeon as cracked floors fall away behind it. It picks up the key, then the game reveals that escape has been impossible since move 11."></a></p>
 
-Needs Node 20 or newer. There is nothing to install.
+Get the key, open the door, reach the stairs. Cracked floors fall once you step off them, so one wrong move can make escape impossible. After every move the game searches every position you could still reach. If you're doomed, it won't say so unless you ask.
 
-```sh
-npm start        # http://127.0.0.1:4173
-npm test         # tests the shipped WebAssembly module
-```
+Every dungeon is proven escapable before you see it. In the one above, 94% of the 1,540 reachable positions are already lost.
 
-`web/` is a complete static site, so any static host can serve it. Opening `index.html` as a file will not work.
-
-## Play
+## How to play
 
 - **Move:** arrow keys or WASD, swipe, tap a neighbouring tile, or use the on-screen arrows.
 - **Am I doomed?** If you are, the run ends and the board marks the move that did it. You can rewind to just before it.
@@ -48,15 +44,21 @@ The rules, generator and search are written in [Blood](https://github.com/anomal
 
 If none passes, it keeps drawing, up to 20,000, then reports an error rather than showing an unverified dungeon.
 
-## Sharing
+## Run it
 
-Cards, copied links and X drafts always use the public address, even from a local copy. To host the game elsewhere, change `SITE` in `web/seed.js` and the addresses in `web/index.html`.
+Needs Node 20 or newer. There is nothing to install.
 
-**Share on X** opens a draft; nothing is posted until you press Post. Attach the share card yourself, because a link cannot add an image to a draft.
+```sh
+npm start        # http://127.0.0.1:4173
+npm test         # tests the shipped WebAssembly module
+```
 
-Every link shows the same preview image, `web/og-2.png`; one per seed would need a server. X caches previews, so rename the file if you change it.
+`web/` is a complete static site, so any static host can serve it. Opening `index.html` as a file will not work.
 
-## Rebuild the core
+## More
+
+<details>
+<summary><b>Rebuild the Blood core</b></summary>
 
 Only needed after changing `core/`. `build:core` refuses any other Blood version.
 
@@ -74,6 +76,19 @@ npm test
 ```
 
 The build optimises for size because Blood warns that this Clang version can miscompile loops at `--opt 3`.
+
+</details>
+
+<details>
+<summary><b>Sharing and hosting your own copy</b></summary>
+
+Cards, copied links and X drafts always use the public address, even from a local copy. To host the game elsewhere, change `SITE` in `web/seed.js` and the addresses in `web/index.html`.
+
+**Share on X** opens a draft; nothing is posted until you press Post. Attach the share card yourself, because a link cannot add an image to a draft.
+
+Every link shows the same preview image, `web/og-2.png`; one per seed would need a server. X caches previews, so rename the file if you change it.
+
+</details>
 
 ## Known risks
 
